@@ -18,7 +18,7 @@ mysh combines database access with output safeguards:
 1. Store connection profiles locally.
 2. Open SSH tunnels when needed.
 3. Detect production and non-TTY contexts.
-4. Mask configured sensitive columns and patterns before output is returned.
+4. Mask configured sensitive columns and patterns, plus email addresses and phone numbers found in other columns, before output is returned.
 5. Require interactive confirmation before raw production output is shown.
 
 ## Example

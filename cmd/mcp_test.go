@@ -123,6 +123,23 @@ func TestMaskStructured(t *testing.T) {
 	}
 }
 
+// Values without a recognizable shape are protected by the column rules alone.
+func TestMaskingByColumnRules(t *testing.T) {
+	conn := &config.Connection{Mask: &config.MaskConfig{Columns: []string{"name"}, Patterns: []string{"*token*"}}}
+	headers := []string{"name", "api_token", "plan"}
+	viaMCP := [][]string{{"Alice", "opaque", "basic"}}
+	viaCLI := [][]string{{"Alice", "opaque", "basic"}}
+
+	maskStructured(headers, viaMCP, conn)
+	maskRows(headers, viaCLI, conn)
+
+	for _, rows := range [][][]string{viaMCP, viaCLI} {
+		if got := strings.Join(rows[0], ","); got != "A***,o***,basic" {
+			t.Errorf("row = %q", got)
+		}
+	}
+}
+
 func TestMaskStructuredNoConfig(t *testing.T) {
 	headers := []string{"email"}
 	rows := [][]string{{"alice@example.com"}}

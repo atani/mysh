@@ -135,6 +135,9 @@ Masking follows the connection's `env` and mask rules, evaluated as if output we
 | staging | Yes (when mask rules are configured) |
 | development | No |
 
+When masking applies, email addresses and phone numbers found in columns that match no rule are
+masked as well, so an alias such as `SELECT email AS x` does not expose them.
+
 Because the MCP transport is non-interactive, the production `--raw` confirmation flow is
 never reachable — agents cannot bypass masking. If you need an unmasked extract, use the
 CLI directly with an interactive terminal.

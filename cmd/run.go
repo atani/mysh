@@ -275,8 +275,8 @@ func runQueryCLI(rc *resolvedConn, conn *config.Connection, sqlExpr, sqlFile str
 
 	if shouldMask {
 		columns, patterns := conn.MaskRules()
-		masked, colNames := mask.ApplyToOutput(output, columns, patterns)
-		reportMasking(colNames, nil)
+		masked, byName, byValue := mask.ApplyToOutput(output, columns, patterns)
+		reportMasking(byName, byValue)
 		output = masked
 	}
 
@@ -289,11 +289,13 @@ func maskRows(headers []string, rows [][]string, conn *config.Connection) {
 	reportMasking(mask.ApplyToRows(headers, rows, columns, patterns))
 }
 
+// reportMasking names the masked columns on stderr. A column without an alias is
+// named after its expression, so the names themselves may contain a value.
 func reportMasking(byName, byValue []string) {
 	if len(byName) > 0 {
-		fmt.Fprintf(os.Stderr, "[mysh] masking columns: %s\n", strings.Join(byName, ", "))
+		fmt.Fprintf(os.Stderr, "[mysh] masking columns: %s\n", mask.Redact(strings.Join(byName, ", ")))
 	}
 	if len(byValue) > 0 {
-		fmt.Fprintf(os.Stderr, "[mysh] masking emails/phone numbers found in: %s\n", strings.Join(byValue, ", "))
+		fmt.Fprintf(os.Stderr, "[mysh] masking emails/phone numbers found in: %s\n", mask.Redact(strings.Join(byValue, ", ")))
 	}
 }
