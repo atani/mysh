@@ -183,7 +183,7 @@ func TestApplyToOutput(t *testing.T) {
 			"+----+-------+-------------------+",
 		}, "\n")
 
-		result, names := ApplyToOutput(input, []string{"email"}, nil)
+		result, names, _ := ApplyToOutput(input, []string{"email"}, nil)
 		if len(names) != 1 || names[0] != "email" {
 			t.Errorf("masked column names = %v, want [email]", names)
 		}
@@ -199,7 +199,7 @@ func TestApplyToOutput(t *testing.T) {
 	t.Run("TSV input with masking", func(t *testing.T) {
 		input := "id\tname\temail\n1\tAlice\talice@example.com"
 
-		result, names := ApplyToOutput(input, []string{"email"}, nil)
+		result, names, _ := ApplyToOutput(input, []string{"email"}, nil)
 		if len(names) != 1 || names[0] != "email" {
 			t.Errorf("masked column names = %v, want [email]", names)
 		}
@@ -220,7 +220,7 @@ func TestApplyToOutput(t *testing.T) {
 	})
 
 	t.Run("empty input", func(t *testing.T) {
-		result, names := ApplyToOutput("", []string{"email"}, nil)
+		result, names, _ := ApplyToOutput("", []string{"email"}, nil)
 		if result != "" {
 			t.Errorf("expected empty result, got %q", result)
 		}
@@ -231,7 +231,7 @@ func TestApplyToOutput(t *testing.T) {
 
 	t.Run("no matching columns leaves output unchanged", func(t *testing.T) {
 		input := "id\tname\n1\tAlice"
-		result, names := ApplyToOutput(input, []string{"email"}, nil)
+		result, names, _ := ApplyToOutput(input, []string{"email"}, nil)
 		if result != input {
 			t.Errorf("output should be unchanged when no columns match")
 		}
@@ -242,9 +242,10 @@ func TestApplyToOutput(t *testing.T) {
 
 	t.Run("nil columns and patterns", func(t *testing.T) {
 		input := "id\tname\temail\n1\tAlice\talice@example.com"
-		result, names := ApplyToOutput(input, nil, nil)
-		if result != input {
-			t.Errorf("output should be unchanged with nil columns/patterns")
+		result, names, _ := ApplyToOutput(input, nil, nil)
+		// No column rules: only the value-based layer applies (run --mask).
+		if want := "id\tname\temail\n1\tAlice\ta***@example.com"; result != want {
+			t.Errorf("result = %q, want %q", result, want)
 		}
 		if names != nil {
 			t.Errorf("expected nil names, got %v", names)
@@ -253,9 +254,10 @@ func TestApplyToOutput(t *testing.T) {
 
 	t.Run("empty columns and patterns", func(t *testing.T) {
 		input := "id\tname\temail\n1\tAlice\talice@example.com"
-		result, names := ApplyToOutput(input, []string{}, []string{})
-		if result != input {
-			t.Errorf("output should be unchanged with empty columns/patterns")
+		result, names, _ := ApplyToOutput(input, []string{}, []string{})
+		// No column rules: only the value-based layer applies (run --mask).
+		if want := "id\tname\temail\n1\tAlice\ta***@example.com"; result != want {
+			t.Errorf("result = %q, want %q", result, want)
 		}
 		if names != nil {
 			t.Errorf("expected nil names, got %v", names)

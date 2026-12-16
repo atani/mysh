@@ -88,7 +88,7 @@ Claude Code generates the SQL automatically and runs it through mysh.
 
 ## Masking
 
-Masking works identically to direct database connections. Columns matching your mask rules are automatically redacted:
+Masking works identically to direct database connections. Columns matching your mask rules are automatically redacted, and so are email addresses and phone numbers found in other columns:
 
 | Type | Original | Masked |
 |------|----------|--------|

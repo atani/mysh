@@ -123,6 +123,23 @@ func TestMaskStructured(t *testing.T) {
 	}
 }
 
+// Values without a recognizable shape are protected by the column rules alone.
+func TestMaskingByColumnRules(t *testing.T) {
+	conn := &config.Connection{Mask: &config.MaskConfig{Columns: []string{"name"}, Patterns: []string{"*token*"}}}
+	headers := []string{"name", "api_token", "plan"}
+	viaMCP := [][]string{{"Alice", "opaque", "basic"}}
+	viaCLI := [][]string{{"Alice", "opaque", "basic"}}
+
+	maskStructured(headers, viaMCP, conn)
+	maskRows(headers, viaCLI, conn)
+
+	for _, rows := range [][][]string{viaMCP, viaCLI} {
+		if got := strings.Join(rows[0], ","); got != "A***,o***,basic" {
+			t.Errorf("row = %q", got)
+		}
+	}
+}
+
 func TestMaskStructuredNoConfig(t *testing.T) {
 	headers := []string{"email"}
 	rows := [][]string{{"alice@example.com"}}
@@ -396,6 +413,32 @@ func TestMCPQueryRedashMasked(t *testing.T) {
 	}
 	if !strings.Contains(out, "a***@example.com") {
 		t.Errorf("expected masked email, got %q", out)
+	}
+}
+
+// An alias hides the column from the name rules, so the value itself must be masked.
+func TestMCPQueryRedashMasksAliasedColumn(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"query_result":{"data":{` +
+			`"columns":[{"name":"x","type":"string"},{"name":"n","type":"integer"}],` +
+			`"rows":[{"x":"1:alice@example.com","n":10800}]}}}`))
+	}))
+	defer server.Close()
+
+	setupConfig(t, config.Connection{
+		Name:   "r",
+		Env:    "production",
+		Redash: &config.RedashConfig{URL: server.URL, APIKey: "plain-key", DataSourceID: 1},
+		Mask:   &config.MaskConfig{Columns: []string{"email"}},
+	})
+
+	out, err := mcpQuery(map[string]any{"connection": "r", "sql": "SELECT CONCAT(id, ':', email) AS x, n FROM users", "format": "csv"})
+	if err != nil {
+		t.Fatalf("mcpQuery redash: %v", err)
+	}
+	if !strings.Contains(out, "1:a***@example.com,10800") {
+		t.Errorf("expected the aliased email to be masked and the number kept, got %q", out)
 	}
 }
 

@@ -9,7 +9,6 @@ import (
 
 	"github.com/atani/mysh/internal/config"
 	"github.com/atani/mysh/internal/db"
-	"github.com/atani/mysh/internal/mask"
 	"github.com/atani/mysh/internal/mysql"
 	"github.com/atani/mysh/internal/sqldump"
 )
@@ -203,24 +202,7 @@ func applyMasking(result *mysql.QueryResult, conn *config.Connection, shouldMask
 	if !shouldMask {
 		return
 	}
-	maskedCols := mask.FindMaskColumns(result.Headers, conn.Mask.Columns, conn.Mask.Patterns)
-	if len(maskedCols) == 0 {
-		return
-	}
-	var colNames []string
-	for i, h := range result.Headers {
-		if maskedCols[i] {
-			colNames = append(colNames, h)
-		}
-	}
-	fmt.Fprintf(os.Stderr, "[mysh] masking columns: %s\n", strings.Join(colNames, ", "))
-	for _, row := range result.Rows {
-		for idx := range row {
-			if maskedCols[idx] {
-				row[idx] = mask.Value(row[idx])
-			}
-		}
-	}
+	maskRows(result.Headers, result.Rows, conn)
 }
 
 func writeSliceOutput(result *mysql.QueryResult, tableName, where, outputFile string) error {

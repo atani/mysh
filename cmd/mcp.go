@@ -58,8 +58,9 @@ func RunMCP(_ []string) error {
 		Name: "mysh_query",
 		Description: "Run a read-only SQL query against a configured connection and return " +
 			"the results. Sensitive columns are automatically masked for production and " +
-			"staging connections (the same rules as non-TTY CLI output); raw output cannot " +
-			"be requested over MCP. Prefer SELECT statements with a LIMIT. Connections " +
+			"staging connections (the same rules as non-TTY CLI output), and so are email " +
+			"addresses and phone numbers found in any other column. A value containing " +
+			"*** is masked, not real data; raw output cannot be requested over MCP. Prefer SELECT statements with a LIMIT. Connections " +
 			"can be MySQL or PostgreSQL, so the SQL dialect differs per connection: check " +
 			"the kind returned by mysh_list_connections before writing SQL.",
 		InputSchema: objectSchema(map[string]any{
@@ -319,8 +320,8 @@ func mcpQueryCLI(rc *resolvedConn, conn *config.Connection, sqlExpr string, shou
 
 	output := stdout.String()
 	if shouldMask {
-		masked, _ := mask.ApplyToOutput(output, conn.Mask.Columns, conn.Mask.Patterns)
-		output = masked
+		columns, patterns := conn.MaskRules()
+		output, _, _ = mask.ApplyToOutput(output, columns, patterns)
 	}
 	return format.Convert(output, outFmt)
 }
@@ -435,17 +436,7 @@ func maskStructured(headers []string, rows [][]string, conn *config.Connection) 
 	if conn.Mask == nil {
 		return
 	}
-	maskedCols := mask.FindMaskColumns(headers, conn.Mask.Columns, conn.Mask.Patterns)
-	if len(maskedCols) == 0 {
-		return
-	}
-	for _, row := range rows {
-		for idx := range row {
-			if maskedCols[idx] {
-				row[idx] = mask.Value(row[idx])
-			}
-		}
-	}
+	mask.ApplyToRows(headers, rows, conn.Mask.Columns, conn.Mask.Patterns)
 }
 
 // formatStructured renders structured results to the requested format as a

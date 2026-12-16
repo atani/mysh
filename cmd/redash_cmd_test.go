@@ -4,8 +4,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
+
+	"github.com/DATA-DOG/go-sqlmock"
 
 	"github.com/atani/mysh/internal/config"
 )
@@ -116,4 +120,105 @@ func TestRunPingRedashFailure(t *testing.T) {
 	if err := RunPing([]string{"r"}); err == nil {
 		t.Error("expected redash ping failure")
 	}
+}
+
+// --mask on a connection without mask rules must still mask by value.
+func TestRunQueryRedashForceMaskWithoutRules(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"query_result":{"data":{"columns":[{"name":"email","type":"string"}],"rows":[{"email":"alice@example.com"}]}}}`))
+	}))
+	defer srv.Close()
+	setupConfig(t, redashConn("r", srv.URL))
+
+	out := filepath.Join(t.TempDir(), "out.csv")
+	if err := RunQuery([]string{"r", "--mask", "--format", "csv", "-o", out, "-e", "SELECT email FROM users"}); err != nil {
+		t.Fatalf("RunQuery: %v", err)
+	}
+	got, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "email\na***@example.com\n"; string(got) != want {
+		t.Errorf("output = %q, want %q", got, want)
+	}
+}
+
+func TestRunQueryNativeForceMaskWithoutRules(t *testing.T) {
+	setupConfig(t, nativeConn("n"))
+	_, db := withMockDB(t)
+	db.ExpectQuery("SELECT").WillReturnRows(sqlmock.NewRows([]string{"x"}).AddRow("alice@example.com"))
+
+	out := filepath.Join(t.TempDir(), "out.csv")
+	if err := RunQuery([]string{"n", "--mask", "--format", "csv", "-o", out, "-e", "SELECT email AS x FROM users"}); err != nil {
+		t.Fatalf("RunQuery: %v", err)
+	}
+	if got, _ := os.ReadFile(out); string(got) != "x\na***@example.com\n" {
+		t.Errorf("output = %q", got)
+	}
+}
+
+func TestRunQueryCLIMasksByNameAndValue(t *testing.T) {
+	tests := []struct {
+		name  string
+		rules *config.MaskConfig
+		want  string
+	}{
+		{"no rules", nil, "name,x\nAlice,a***@example.com\n"},
+		{"rules not matching the alias", &config.MaskConfig{Columns: []string{"email"}}, "name,x\nAlice,a***@example.com\n"},
+		{"rules matching a column", &config.MaskConfig{Columns: []string{"name"}}, "name,x\nA***,a***@example.com\n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			c := dbConn("cli")
+			c.Mask = tt.rules
+			setupConfig(t, c)
+			orig := execCommand
+			execCommand = func(string, ...string) *exec.Cmd {
+				return exec.Command("printf", "%s", "name\tx\nAlice\talice@example.com\n")
+			}
+			t.Cleanup(func() { execCommand = orig })
+
+			out := filepath.Join(t.TempDir(), "out.csv")
+			stderr := captureStderr(t, func() {
+				if err := RunQuery([]string{"cli", "--mask", "--format", "csv", "-o", out, "-e", "SELECT 1"}); err != nil {
+					t.Fatalf("RunQuery: %v", err)
+				}
+			})
+			if !strings.Contains(stderr, "found in: x\n") {
+				t.Errorf("stderr does not report the column masked by value: %q", stderr)
+			}
+			if got, _ := os.ReadFile(out); string(got) != tt.want {
+				t.Errorf("output = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+// A column without an alias is named after its expression.
+func TestReportMaskingDoesNotLeakValues(t *testing.T) {
+	stderr := captureStderr(t, func() {
+		reportMasking([]string{"bob@example.com"}, []string{"alice@example.com"})
+	})
+	if strings.Contains(stderr, "bob@") || strings.Contains(stderr, "alice@") {
+		t.Errorf("stderr leaks a value: %q", stderr)
+	}
+}
+
+func captureStderr(t *testing.T, f func()) string {
+	t.Helper()
+	file, err := os.Create(filepath.Join(t.TempDir(), "stderr"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = file.Close() }()
+	orig := os.Stderr
+	os.Stderr = file
+	defer func() { os.Stderr = orig }()
+	f()
+	got, err := os.ReadFile(file.Name())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(got)
 }

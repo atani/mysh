@@ -186,6 +186,15 @@ func (c *Connection) HasMaskConfig() bool {
 	return c.Mask != nil && (len(c.Mask.Columns) > 0 || len(c.Mask.Patterns) > 0)
 }
 
+// MaskRules returns the configured mask columns and patterns. Both are nil when
+// the connection has no mask config, which happens with `run --mask`.
+func (c *Connection) MaskRules() (columns, patterns []string) {
+	if c.Mask == nil {
+		return nil, nil
+	}
+	return c.Mask.Columns, c.Mask.Patterns
+}
+
 // ShouldMask returns true if masking should be applied given TTY status.
 // Production environments always mask by default (use --raw to override).
 // Staging environments mask only when output is piped (non-TTY).
