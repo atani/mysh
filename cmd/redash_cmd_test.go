@@ -117,3 +117,25 @@ func TestRunPingRedashFailure(t *testing.T) {
 		t.Error("expected redash ping failure")
 	}
 }
+
+// --mask on a connection without mask rules must still mask by value.
+func TestRunQueryRedashForceMaskWithoutRules(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"query_result":{"data":{"columns":[{"name":"email","type":"string"}],"rows":[{"email":"alice@example.com"}]}}}`))
+	}))
+	defer srv.Close()
+	setupConfig(t, redashConn("r", srv.URL))
+
+	out := filepath.Join(t.TempDir(), "out.csv")
+	if err := RunQuery([]string{"r", "--mask", "--format", "csv", "-o", out, "-e", "SELECT email FROM users"}); err != nil {
+		t.Fatalf("RunQuery: %v", err)
+	}
+	got, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "email\na***@example.com\n"; string(got) != want {
+		t.Errorf("output = %q, want %q", got, want)
+	}
+}

@@ -435,17 +435,7 @@ func maskStructured(headers []string, rows [][]string, conn *config.Connection) 
 	if conn.Mask == nil {
 		return
 	}
-	maskedCols := mask.FindMaskColumns(headers, conn.Mask.Columns, conn.Mask.Patterns)
-	if len(maskedCols) == 0 {
-		return
-	}
-	for _, row := range rows {
-		for idx := range row {
-			if maskedCols[idx] {
-				row[idx] = mask.Value(row[idx])
-			}
-		}
-	}
+	mask.ApplyToRows(headers, rows, conn.Mask.Columns, conn.Mask.Patterns)
 }
 
 // formatStructured renders structured results to the requested format as a

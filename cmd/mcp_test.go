@@ -399,6 +399,32 @@ func TestMCPQueryRedashMasked(t *testing.T) {
 	}
 }
 
+// An alias hides the column from the name rules, so the value itself must be masked.
+func TestMCPQueryRedashMasksAliasedColumn(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"query_result":{"data":{` +
+			`"columns":[{"name":"x","type":"string"},{"name":"n","type":"integer"}],` +
+			`"rows":[{"x":"1:alice@example.com","n":10800}]}}}`))
+	}))
+	defer server.Close()
+
+	setupConfig(t, config.Connection{
+		Name:   "r",
+		Env:    "production",
+		Redash: &config.RedashConfig{URL: server.URL, APIKey: "plain-key", DataSourceID: 1},
+		Mask:   &config.MaskConfig{Columns: []string{"email"}},
+	})
+
+	out, err := mcpQuery(map[string]any{"connection": "r", "sql": "SELECT CONCAT(id, ':', email) AS x, n FROM users", "format": "csv"})
+	if err != nil {
+		t.Fatalf("mcpQuery redash: %v", err)
+	}
+	if !strings.Contains(out, "1:a***@example.com,10800") {
+		t.Errorf("expected the aliased email to be masked and the number kept, got %q", out)
+	}
+}
+
 // TestRunMCPHandshake drives the full MCP command in-process: it redirects
 // stdin/stdout to pipes, sends an initialize request, and verifies the server
 // responds and exits cleanly on EOF.

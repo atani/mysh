@@ -378,6 +378,12 @@ mysh run production --raw -e "SELECT * FROM users LIMIT 5"
 
 For production connections, `--raw` requires interactive confirmation at the terminal. Non-TTY processes (AI tools, scripts) cannot bypass masking.
 
+#### Masking by value
+
+`columns` and `patterns` match the column names of the result, so `SELECT email AS x` does not match an `email` rule. Whenever masking is active, mysh therefore also looks at the values themselves and masks email addresses and phone numbers (starting with `0` or `+`) in every column, including ones embedded in longer text.
+
+This is a safety net, not a replacement for column rules. Names, postal addresses, and other values without a recognizable shape are only masked by column name, and values transformed in SQL (`HEX()`, `SUBSTRING()`, and so on) are not detected. Numbers that look like phone numbers, such as zero-padded 10 or 11 digit IDs, are masked too.
+
 #### Masking examples
 
 | Type | Original | Masked |

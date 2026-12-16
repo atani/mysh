@@ -95,19 +95,16 @@ func matchWildcard(pattern, s string) bool {
 	return true
 }
 
-// ApplyToOutput parses mysql output, applies masking, and returns the masked
-// output string along with the names of masked columns.
+// ApplyToOutput masks raw mysql client output: columns matched by name are
+// masked whole, then remaining email addresses and phone numbers are redacted
+// by value. It returns the output and the names of the columns masked by name.
 func ApplyToOutput(output string, columns []string, patterns []string) (string, []string) {
 	r := mysql.ParseOutput(output)
 	if r == nil {
-		return output, nil
+		return redactOutput(output), nil
 	}
 
 	maskedCols := FindMaskColumns(r.Headers, columns, patterns)
-	if len(maskedCols) == 0 {
-		return output, nil
-	}
-
 	var names []string
 	for i, h := range r.Headers {
 		if maskedCols[i] {
@@ -115,6 +112,5 @@ func ApplyToOutput(output string, columns []string, patterns []string) (string, 
 		}
 	}
 
-	masked := TabularOutput(output, maskedCols)
-	return masked, names
+	return redactOutput(TabularOutput(output, maskedCols)), names
 }

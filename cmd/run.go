@@ -190,24 +190,8 @@ func runQueryRedash(conn *config.Connection, sqlExpr, sqlFile string, shouldMask
 		return nil
 	}
 
-	if shouldMask && conn.HasMaskConfig() {
-		maskedCols := mask.FindMaskColumns(result.Headers, conn.Mask.Columns, conn.Mask.Patterns)
-		if len(maskedCols) > 0 {
-			var colNames []string
-			for i, h := range result.Headers {
-				if maskedCols[i] {
-					colNames = append(colNames, h)
-				}
-			}
-			fmt.Fprintf(os.Stderr, "[mysh] masking columns: %s\n", strings.Join(colNames, ", "))
-			for _, row := range result.Rows {
-				for idx := range row {
-					if maskedCols[idx] {
-						row[idx] = mask.Value(row[idx])
-					}
-				}
-			}
-		}
+	if shouldMask {
+		maskRows(result.Headers, result.Rows, conn)
 	}
 
 	return writeOutputStructured(result.Headers, result.Rows, outFmt, outputFile)
@@ -250,23 +234,7 @@ func runQueryNative(rc *resolvedConn, conn *config.Connection, sqlExpr, sqlFile 
 	}
 
 	if shouldMask {
-		maskedCols := mask.FindMaskColumns(lastHeaders, conn.Mask.Columns, conn.Mask.Patterns)
-		if len(maskedCols) > 0 {
-			var colNames []string
-			for i, h := range lastHeaders {
-				if maskedCols[i] {
-					colNames = append(colNames, h)
-				}
-			}
-			fmt.Fprintf(os.Stderr, "[mysh] masking columns: %s\n", strings.Join(colNames, ", "))
-			for _, row := range lastRows {
-				for idx := range row {
-					if maskedCols[idx] {
-						row[idx] = mask.Value(row[idx])
-					}
-				}
-			}
-		}
+		maskRows(lastHeaders, lastRows, conn)
 	}
 
 	return writeOutputStructured(lastHeaders, lastRows, outFmt, outputFile)
@@ -306,12 +274,26 @@ func runQueryCLI(rc *resolvedConn, conn *config.Connection, sqlExpr, sqlFile str
 	output := buf.String()
 
 	if shouldMask {
-		masked, colNames := mask.ApplyToOutput(output, conn.Mask.Columns, conn.Mask.Patterns)
-		if len(colNames) > 0 {
-			fmt.Fprintf(os.Stderr, "[mysh] masking columns: %s\n", strings.Join(colNames, ", "))
-			output = masked
-		}
+		columns, patterns := conn.MaskRules()
+		masked, colNames := mask.ApplyToOutput(output, columns, patterns)
+		reportMasking(colNames, nil)
+		output = masked
 	}
 
 	return writeOutput(output, outFmt, outputFile)
+}
+
+// maskRows masks structured rows in place and reports what was masked on stderr.
+func maskRows(headers []string, rows [][]string, conn *config.Connection) {
+	columns, patterns := conn.MaskRules()
+	reportMasking(mask.ApplyToRows(headers, rows, columns, patterns))
+}
+
+func reportMasking(byName, byValue []string) {
+	if len(byName) > 0 {
+		fmt.Fprintf(os.Stderr, "[mysh] masking columns: %s\n", strings.Join(byName, ", "))
+	}
+	if len(byValue) > 0 {
+		fmt.Fprintf(os.Stderr, "[mysh] masking emails/phone numbers found in: %s\n", strings.Join(byValue, ", "))
+	}
 }
